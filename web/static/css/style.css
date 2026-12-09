@@ -1,0 +1,32 @@
+/* Keskin hatlı endüstriyel Bootstrap görünümü */
+.card,
+.card-header,
+.card-footer,
+.btn,
+.form-control,
+.alert,
+.badge,
+.table {
+    border-radius: 0 !important;
+}
+
+.tracking-tight {
+    letter-spacing: -0.02em;
+}
+
+.preview-img {
+    max-height: 220px;
+    object-fit: contain;
+}
+
+.scan-display-img {
+    max-height: 360px;
+    width: 100%;
+    object-fit: contain;
+}
+
+.history-thumb {
+    height: 210px;
+    width: 100%;
+    object-fit: contain;
+}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Inspection History · NEU-DET Inspector{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h4 class="fw-semibold mb-0">Inspection History</h4>
+        <div class="text-muted small">Showing your latest {{ scans|length }} saved scan(s).</div>
+    </div>
+    <a href="{{ url_for('index') }}" class="btn btn-dark btn-sm fw-semibold">+ New Scan</a>
+</div>
+
+{% if scans %}
+<div class="row g-3">
+    {% for scan in scans %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card border-dark-subtle shadow-sm h-100 d-flex flex-column">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+                <span class="small fw-semibold text-truncate font-monospace" style="max-width: 68%;"
+                      title="{{ scan.original_filename }}">
+                    {{ scan.original_filename }}
+                </span>
+                <span class="badge bg-dark font-monospace">
+                    {{ scan.defect_count }} defect{{ 's' if scan.defect_count != 1 else '' }}
+                </span>
+            </div>
+
+            <div class="bg-dark-subtle p-2 text-center border-bottom">
+                <a href="{{ scan.result_image_url }}" target="_blank" rel="noopener">
+                    <img src="{{ scan.result_image_url }}" alt="Predicted result"
+                         class="img-fluid history-thumb" loading="lazy">
+                </a>
+            </div>
+
+            <div class="card-body py-2 flex-grow-1">
+                <div class="d-flex justify-content-between text-muted small font-monospace mb-2">
+                    <span>{{ scan.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</span>
+                    <span>{{ "%.0f"|format(scan.inference_ms) }} ms</span>
+                </div>
+
+                {% if scan.detections_json %}
+                <div class="d-flex flex-wrap gap-1">
+                    {% for det in scan.detections_json %}
+                    <span class="badge text-white fw-normal"
+                          style="background-color: {{ class_colors.get(det.label, '#E63946') }};">
+                        {{ det.label }} {{ "%.0f"|format(det.score * 100) }}%
+                    </span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <span class="text-muted small">No defects above thr {{ "%.2f"|format(scan.score_threshold) }}</span>
+                {% endif %}
+            </div>
+
+            <div class="card-footer bg-white d-flex justify-content-between align-items-center py-2">
+                <div class="btn-group btn-group-sm">
+                    <a href="{{ url_for('index', scan_id=scan.id) }}" class="btn btn-outline-dark">Details</a>
+                    <a href="{{ scan.original_image_url }}" target="_blank" rel="noopener"
+                       class="btn btn-outline-secondary">Original</a>
+                </div>
+                <form method="post" action="{{ url_for('remove_scan', scan_id=scan.id) }}"
+                      class="m-0 delete-scan-form">
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card border-dark-subtle">
+    <div class="card-body text-center py-5">
+        <p class="text-muted mb-3">You have no saved inspections yet.</p>
+        <a href="{{ url_for('index') }}" class="btn btn-dark btn-sm fw-semibold">Run Your First Inspection</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Register · NEU-DET Inspector{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center mt-4">
+    <div class="col-md-5 col-lg-4">
+        <div class="card border-dark-subtle shadow-sm">
+            <div class="card-header bg-dark text-white fw-semibold">
+                Create Account
+            </div>
+            <div class="card-body p-4">
+                <form method="post" action="{{ url_for('register') }}">
+                    <div class="mb-3">
+                        <label for="email" class="form-label small fw-semibold text-uppercase">Email</label>
+                        <input type="email" class="form-control" id="email" name="email"
+                               placeholder="name@example.com" required autofocus>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label small fw-semibold text-uppercase">Password</label>
+                        <input type="password" class="form-control" id="password" name="password"
+                               minlength="6" required>
+                        <div class="form-text">Minimum 6 characters.</div>
+                    </div>
+                    <div class="mb-4">
+                        <label for="confirm_password" class="form-label small fw-semibold text-uppercase">Confirm Password</label>
+                        <input type="password" class="form-control" id="confirm_password" name="confirm_password"
+                               minlength="6" required>
+                    </div>
+                    <button type="submit" class="btn btn-dark w-100 fw-semibold">Register</button>
+                </form>
+            </div>
+            <div class="card-footer bg-white text-center small">
+                Already registered?
+                <a href="{{ url_for('login') }}" class="text-decoration-none fw-semibold">Log in</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

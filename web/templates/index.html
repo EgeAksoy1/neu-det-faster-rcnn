@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Inspect Surface · NEU-DET Inspector{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Sol Panel: Görsel Yükleme ve Eşik Ayarı -->
+    <div class="col-lg-4">
+        <div class="card border-dark-subtle shadow-sm">
+            <div class="card-header bg-dark text-white fw-semibold d-flex justify-content-between align-items-center">
+                <span>Upload Steel Surface Image</span>
+                <span class="badge bg-info text-dark">E1 INT8</span>
+            </div>
+            <div class="card-body">
+                <form id="scanForm" method="post" action="{{ url_for('index') }}" enctype="multipart/form-data">
+                    <div class="mb-3">
+                        <label for="imageInput" class="form-label small fw-semibold text-uppercase">Image File</label>
+                        <input class="form-control" type="file" id="imageInput" name="image"
+                               accept=".png,.jpg,.jpeg,.bmp,.webp" required>
+                        <div class="form-text">Supported: PNG, JPG, BMP, WEBP (max 8 MB).</div>
+                    </div>
+
+                    <div id="previewWrapper" class="mb-3 d-none">
+                        <div class="small fw-semibold text-uppercase text-muted mb-1">Preview</div>
+                        <div class="border bg-light p-2 text-center">
+                            <img id="imagePreview" src="#" alt="Selected preview" class="img-fluid preview-img">
+                        </div>
+                    </div>
+
+                    <div class="mb-4">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label for="thresholdRange" class="form-label small fw-semibold text-uppercase mb-0">
+                                Confidence Threshold
+                            </label>
+                            <span id="thresholdValue" class="badge bg-dark font-monospace">
+                                {{ "%.2f"|format(default_threshold) }}
+                            </span>
+                        </div>
+                        <input type="range" class="form-range" id="thresholdRange" name="threshold"
+                               min="0.10" max="0.95" step="0.05" value="{{ default_threshold }}">
+                    </div>
+
+                    <button id="scanSubmitBtn" type="submit" class="btn btn-dark w-100 fw-semibold py-2">
+                        <span id="btnText">Run Defect Detection</span>
+                        <span id="btnSpinner" class="spinner-border spinner-border-sm ms-2 d-none" role="status"></span>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card border-dark-subtle mt-3">
+            <div class="card-header bg-white fw-semibold small text-uppercase">
+                Detectable Defect Classes
+            </div>
+            <div class="card-body py-2">
+                <div class="d-flex flex-wrap gap-2">
+                    {% for cls_name, hex_color in class_colors.items() %}
+                    <span class="badge text-white fw-normal" style="background-color: {{ hex_color }};">
+                        {{ cls_name }}
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sağ Panel: Tarama Sonucu -->
+    <div class="col-lg-8">
+        {% if active_scan %}
+        <div class="card border-dark-subtle shadow-sm">
+            <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="fw-semibold">Inspection Result</span>
+                    <span class="text-muted small ms-2 font-monospace">{{ active_scan.original_filename }}</span>
+                </div>
+                <div class="d-flex gap-2">
+                    <span class="badge bg-dark font-monospace">
+                        {{ active_scan.defect_count }} defect{{ 's' if active_scan.defect_count != 1 else '' }}
+                    </span>
+                    <span class="badge bg-secondary font-monospace">
+                        {{ "%.1f"|format(active_scan.inference_ms) }} ms
+                    </span>
+                    <span class="badge bg-light text-dark border font-monospace">
+                        thr {{ "%.2f"|format(active_scan.score_threshold) }}
+                    </span>
+                </div>
+            </div>
+
+            <div class="card-body">
+                <div class="row g-3 mb-4">
+                    <div class="col-md-6">
+                        <div class="small fw-semibold text-uppercase text-muted mb-1">Input Image</div>
+                        <div class="border bg-dark-subtle p-2 text-center">
+                            <a href="{{ active_scan.original_image_url }}" target="_blank" rel="noopener">
+                                <img src="{{ active_scan.original_image_url }}" alt="Input image"
+                                     class="img-fluid scan-display-img">
+                            </a>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="small fw-semibold text-uppercase text-muted mb-1">Model Predictions</div>
+                        <div class="border bg-dark-subtle p-2 text-center">
+                            <a href="{{ active_scan.result_image_url }}" target="_blank" rel="noopener">
+                                <img src="{{ active_scan.result_image_url }}" alt="Predicted defects"
+                                     class="img-fluid scan-display-img">
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="text-uppercase small fw-semibold text-muted mb-0">Predicted Bounding Boxes</h6>
+                    <a href="{{ url_for('history') }}" class="btn btn-outline-dark btn-sm">View Full History</a>
+                </div>
+
+                {% if active_scan.detections_json %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr class="small text-uppercase">
+                                <th>#</th>
+                                <th>Defect Class</th>
+                                <th>Confidence</th>
+                                <th>Box [x1, y1, x2, y2]</th>
+                            </tr>
+                        </thead>
+                        <tbody class="font-monospace small">
+                            {% for det in active_scan.detections_json %}
+                            <tr>
+                                <td>{{ loop.index }}</td>
+                                <td>
+                                    <span class="badge text-white fw-normal"
+                                          style="background-color: {{ class_colors.get(det.label, '#E63946') }};">
+                                        {{ det.label }}
+                                    </span>
+                                </td>
+                                <td>{{ "%.1f"|format(det.score * 100) }}%</td>
+                                <td>{{ det.box }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="alert alert-secondary mb-0 py-2 small">
+                    No defects detected above confidence threshold {{ "%.2f"|format(active_scan.score_threshold) }}.
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <div class="card border-dark-subtle h-100">
+            <div class="card-body d-flex flex-column justify-content-center align-items-center text-center py-5">
+                <h5 class="fw-semibold mb-2">Ready for Surface Inspection</h5>
+                <p class="text-muted small mb-3" style="max-width: 440px;">
+                    Upload a steel surface image on the left to detect defects using the trained
+                    E1 Faster R-CNN model. Results are automatically saved to your inspection history.
+                </p>
+                <a href="{{ url_for('history') }}" class="btn btn-outline-dark btn-sm">Open Saved History</a>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

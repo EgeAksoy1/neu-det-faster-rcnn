@@ -21,3 +21,8 @@ Thumbs.db
 checkpoints/
 data/
 results/
+# Web gizli anahtarları ve ONNX model dosyaları
+.env
+web/.env
+*.onnx
+web/models/
