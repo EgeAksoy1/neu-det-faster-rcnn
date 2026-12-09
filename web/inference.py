@@ -1,6 +1,8 @@
+import ctypes
 import gc
 import io
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -18,6 +20,16 @@ _session = None
 _infer_lock = threading.Lock()
 
 
+def _trim_memory() -> None:
+    """Çöp toplayıcıyı çalıştırır ve Linux üzerinde boşalan RAM'i işletim sistemine geri verir."""
+    gc.collect()
+    if sys.platform.startswith("linux"):
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except Exception:
+            pass
+
+
 def ensure_model_file() -> Path:
     """ONNX model dosyası diskte yoksa MODEL_URL üzerinden indirir."""
     model_path = Config.MODEL_PATH
@@ -32,7 +44,6 @@ def ensure_model_file() -> Path:
     model_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = model_path.with_suffix(".onnx.tmp")
 
-    # Büyük dosyayı RAM'e almadan parçalı (stream) indir
     with requests.get(Config.MODEL_URL, stream=True, timeout=180) as resp:
         resp.raise_for_status()
         with open(tmp_path, "wb") as fh:
@@ -45,7 +56,7 @@ def ensure_model_file() -> Path:
 
 
 def get_session() -> ort.InferenceSession:
-    """Render 512 MB RAM sınırı için optimize edilmiş tekil ONNX oturumunu döndürür."""
+    """Render 512 MB RAM sınırı için bellek dostu tekil ONNX oturumunu döndürür."""
     global _session
     if _session is not None:
         return _session
@@ -59,7 +70,7 @@ def get_session() -> ort.InferenceSession:
             sess_opts.enable_mem_pattern = False
             sess_opts.enable_cpu_mem_arena = False
             sess_opts.graph_optimization_level = (
-                ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
             )
 
             _session = ort.InferenceSession(
@@ -67,7 +78,7 @@ def get_session() -> ort.InferenceSession:
                 sess_options=sess_opts,
                 providers=["CPUExecutionProvider"],
             )
-            gc.collect()
+            _trim_memory()
 
     return _session
 
@@ -83,7 +94,7 @@ def _draw_detections(
     image: Image.Image,
     detections: list[dict[str, Any]],
 ) -> Image.Image:
-    """Tespit edilen kusur kutularını ve etiketlerini görsel üzerine keskin biçimde çizer."""
+    """Yalnızca modelin tespit ettiği kusur kutularını ve etiketlerini çizer."""
     annotated = image.copy()
     draw = ImageDraw.Draw(annotated)
     font = ImageFont.load_default()
@@ -95,7 +106,6 @@ def _draw_detections(
         score = det["score"]
         color = Config.CLASS_COLORS.get(label, "#E63946")
 
-        # Keskin köşeli sınırlayıcı kutu
         draw.rectangle([x1, y1, x2, y2], outline=color, width=2)
 
         text = f"{label} {score:.2f}"
@@ -126,7 +136,6 @@ def run_inference(
     with Image.open(io.BytesIO(image_bytes)) as raw_img:
         img = ImageOps.exif_transpose(raw_img).convert("RGB")
 
-    # Çok büyük görselleri orantılı küçülterek RAM taşmasını engelle
     max_side = max(img.size)
     if max_side > Config.MAX_IMAGE_SIDE:
         scale = Config.MAX_IMAGE_SIDE / float(max_side)
@@ -139,14 +148,12 @@ def run_inference(
     width, height = img.size
     original_png = _encode_png(img)
 
-    # [3, H, W] float32 [0, 1] tensörüne çevir
     arr = np.asarray(img, dtype=np.float32) / 255.0
     img_np = np.transpose(arr, (2, 0, 1))
     del arr
 
     session = get_session()
 
-    # Eşzamanlı bellek taşmasını önlemek için çıkarımı kilit altında yürüt
     with _infer_lock:
         t0 = time.perf_counter()
         boxes, labels, scores = session.run(None, {"image": img_np})
@@ -181,7 +188,7 @@ def run_inference(
     result_png = _encode_png(annotated_img)
 
     del annotated_img, img, boxes, labels, scores
-    gc.collect()
+    _trim_memory()
 
     return {
         "original_png": original_png,
