@@ -1,0 +1,23 @@
+# Python ve Jupyter çöpleri
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+venv/
+
+# Büyük veri setleri ve model ağırlıkları (Drive'da kalacak)
+*.pth
+*.pt
+*.zip
+NEU-DET/
+data/
+runs/
+logs/
+
+# Sistem dosyaları
+.DS_Store
+Thumbs.db
+
+checkpoints/
+data/
+results/

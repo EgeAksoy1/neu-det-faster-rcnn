@@ -1,0 +1,10 @@
+torch
+torchvision
+torchmetrics
+pycocotools
+numpy
+pandas
+matplotlib
+Pillow
+scikit-learn
+tensorboard
