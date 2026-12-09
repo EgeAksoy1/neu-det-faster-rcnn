@@ -20,6 +20,23 @@ _session = None
 _infer_lock = threading.Lock()
 
 
+def _log_ram(stage: str) -> None:
+    """Linux üzerinde anlık (VmRSS) ve tepe (VmHWM) bellek kullanımını Render loglarına yazar."""
+    if not sys.platform.startswith("linux"):
+        return
+    try:
+        rss = hwm = "?"
+        with open("/proc/self/status", "r", encoding="utf-8") as fh:
+            for line in fh:
+                if line.startswith("VmRSS:"):
+                    rss = f"{int(line.split()[1]) / 1024:.1f} MB"
+                elif line.startswith("VmHWM:"):
+                    hwm = f"{int(line.split()[1]) / 1024:.1f} MB"
+        print(f"[RAM] {stage}: RSS={rss} | Peak={hwm}", flush=True)
+    except Exception:
+        pass
+
+
 def _trim_memory() -> None:
     """Çöp toplayıcıyı çalıştırır ve Linux üzerinde boşalan RAM'i işletim sistemine geri verir."""
     gc.collect()
@@ -63,6 +80,7 @@ def get_session() -> ort.InferenceSession:
 
     with _infer_lock:
         if _session is None:
+            _log_ram("before_model_load")
             model_path = ensure_model_file()
             sess_opts = ort.SessionOptions()
             sess_opts.intra_op_num_threads = 1
@@ -79,6 +97,7 @@ def get_session() -> ort.InferenceSession:
                 providers=["CPUExecutionProvider"],
             )
             _trim_memory()
+            _log_ram("after_model_load")
 
     return _session
 
@@ -189,6 +208,7 @@ def run_inference(
 
     del annotated_img, img, boxes, labels, scores
     _trim_memory()
+    _log_ram("after_inference")
 
     return {
         "original_png": original_png,

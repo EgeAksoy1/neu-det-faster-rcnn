@@ -16,7 +16,7 @@ class Config:
     CLOUDINARY_URL = os.getenv("CLOUDINARY_URL", "").strip()
     MODEL_URL = os.getenv("MODEL_URL", "").strip()
 
-    _raw_model_path = os.getenv("MODEL_PATH", "models/e1_neu_det_full_int8.onnx").strip()
+    _raw_model_path = os.getenv("MODEL_PATH", "models/e1_400_r150_int8.onnx").strip()
     MODEL_PATH = (
         Path(_raw_model_path)
         if Path(_raw_model_path).is_absolute()
