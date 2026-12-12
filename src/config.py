@@ -34,7 +34,7 @@ else:
     RESULTS_DIR = os.path.join(PROJECT_ROOT, "results")
 
 # İsteğe bağlı: Lokal ortamda Drive'dan doğrudan indirmek için herkese açık dosya ID'si
-DRIVE_ZIP_FILE_ID = None  # Örn: "1AbCdEfGhIjKlMnOpQrStUvWxYz"
+DRIVE_ZIP_FILE_ID = "1IRTlWO7OS3o8_JDRb2xqkktglNvlMdv3"  # Örn: "1AbCdEfGhIjKlMnOpQrStUvWxYz"
 
 # ==============================================================================
 # TEKRARLANABİLİRLİK VE VERİ BÖLÜNME AYARLARI
