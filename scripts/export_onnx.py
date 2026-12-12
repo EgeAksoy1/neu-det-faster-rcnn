@@ -147,8 +147,8 @@ def export_and_verify() -> None:
 
     out_dir = ROOT_DIR / "web" / "models"
     out_dir.mkdir(parents=True, exist_ok=True)
-    fp32_path = out_dir / "e1_neu_det.onnx"
-    int8_path = out_dir / "e1_neu_det_int8.onnx"
+    fp32_path = out_dir / "e1_400_r150_fp32.onnx"
+    int8_path = out_dir / "e1_400_r150_int8.onnx"
 
     print(f"Loading PyTorch checkpoint: {ckpt_path}")
     model = build_e1(NUM_CLASSES, head_seed=42)
@@ -168,6 +168,9 @@ def export_and_verify() -> None:
 
     model.load_state_dict(state_dict)
     model.eval()
+
+    # Deploy ayarı: kutu başlığına giden RPN önerisi 1000 yerine 150 (CPU süresi ve RAM için)
+    model.rpn._post_nms_top_n["testing"] = 150
 
     # ONNX uyumlu tek tensör girişli sarıcı sınıf
     class FasterRCNNOnnxWrapper(torch.nn.Module):
@@ -215,7 +218,7 @@ def export_and_verify() -> None:
     with torch.no_grad():
         torch.onnx.export(wrapper, (img_tensor,), str(fp32_path), **export_kwargs)
 
-    # Dynamic INT8 dışa aktarım (yalnızca MatMul/Gemm katmanları)
+    # Dynamic INT8 dışa aktarım (Conv, MatMul ve Gemm katmanları)
     int8_ready = False
     try:
         from onnxruntime.quantization import QuantType, quantize_dynamic
@@ -225,7 +228,7 @@ def export_and_verify() -> None:
             model_input=str(fp32_path),
             model_output=str(int8_path),
             weight_type=QuantType.QUInt8,
-            op_types_to_quantize=["MatMul", "Gemm"],
+            op_types_to_quantize=["Conv", "MatMul", "Gemm"],
         )
         int8_ready = True
     except Exception as exc:

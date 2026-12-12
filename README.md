@@ -2,7 +2,10 @@
 
 A modular PyTorch implementation for detecting steel surface defects on the **NEU-DET** dataset using **Faster R-CNN (ResNet-50-FPN)**. The repository implements a controlled, multi-seed experimental pipeline (**Protocol-v2**) comparing training from scratch (**B0: Random Init**) against transfer learning (**E1: COCO Pre-trained**).
 
-All core logic is organized under `src/` for reproducibility, clean experimentation across local and Google Colab environments, and straightforward integration into a future Flask inference service.
+All core logic is organized under `src/` for reproducibility, clean experimentation across local and Google Colab environments, and a deployed Flask inference service.
+
+**Live demo:** https://neu-det-faster-rcnn.onrender.com/ (NEU-DET Inspector, INT8 ONNX model on CPU)  
+**Colab notebook:** https://colab.research.google.com/drive/1dvqh3z_zPqN-ZV__AH3Ib-9dh2weXHlE?usp=sharing
 
 ---
 
@@ -30,8 +33,13 @@ neu-det-faster-rcnn/
 │   ├── train.py         # Training/resume loop, BN-safe val loss, TensorBoard, 6-run orchestrator
 │   ├── evaluate.py      # Multi-seed validation/test evaluation, latency benchmarking, CSV/JSON export
 │   └── visualize.py     # Mean ± Std learning curves, per-class AP bar charts, GT vs. Pred grids
+├── scripts/
+│   └── export_onnx.py   # E1 -> ONNX (opset 16) + dynamic INT8 (Conv/MatMul/Gemm), 400 px, 150 RoIs
+├── web/                 # Flask + Waitress inference app (ONNX Runtime CPU, Neon PostgreSQL, Cloudinary)
+├── notebooks/
+│   └── int8_deployment_eval.ipynb  # Held-out test mAP and CPU latency of the deployed INT8 model
 ├── demo.ipynb           # End-to-end orchestration notebook & saved Protocol-v2 submission evidence
-├── requirements.txt     # Python dependencies
+├── requirements.txt     # Python dependencies (training, evaluation, ONNX export)
 ├── .gitignore           # Excludes datasets, model weights, logs, and generated artifacts
 └── README.md
 ```
@@ -168,23 +176,41 @@ Running the full pipeline saves the following outputs:
 
 ## Final Test Results Summary (Mean ± Std across 3 Seeds)
 
+Protocol-v2 run on Google Colab (Tesla T4), held-out test split (n = 270). Values from `final_test_multiseed_summary.csv`; identical to the project paper (Table 6).
+
 | Metric | B0 (Random Init) | E1 (COCO Pre-trained) | Delta Mean (E1 - B0) |
 | :--- | :---: | :---: | :---: |
-| **mAP@0.5** | `0.4890 ± 0.0051` | `0.7742 ± 0.0050` | `+0.2852` |
-| **mAP@0.5:0.95** | `0.2003 ± 0.0038` | `0.4112 ± 0.0061` | `+0.2108` |
-| **AP@0.5 (crazing)** | `0.1940 ± 0.0212` | `0.5305 ± 0.0232` | `+0.3366` |
-| **AP@0.5 (inclusion)** | `0.4076 ± 0.0369` | `0.7825 ± 0.0082` | `+0.3749` |
-| **AP@0.5 (patches)** | `0.7919 ± 0.0057` | `0.9289 ± 0.0078` | `+0.1370` |
-| **AP@0.5 (pitted_surface)** | `0.4419 ± 0.0163` | `0.8581 ± 0.0224` | `+0.4161` |
-| **AP@0.5 (rolled-in_scale)** | `0.2970 ± 0.0227` | `0.5728 ± 0.0343` | `+0.2758` |
-| **AP@0.5 (scratches)** | `0.8015 ± 0.0076` | `0.9724 ± 0.0072` | `+0.1710` |
-| **Latency (ms/image)** | `16.82 ± 0.23` | `16.56 ± 0.08` | `-0.26` |
-| **Throughput (FPS)** | `59.46 ± 0.81` | `60.39 ± 0.28` | `+0.93` |
+| **mAP@0.5** | `0.4840 ± 0.0151` | `0.7834 ± 0.0074` | `+0.2994` |
+| **mAP@0.5:0.95** | `0.1946 ± 0.0078` | `0.4187 ± 0.0029` | `+0.2241` |
+| **AP@0.5 (crazing)** | `0.2096 ± 0.0216` | `0.5321 ± 0.0227` | `+0.3225` |
+| **AP@0.5 (inclusion)** | `0.4137 ± 0.0381` | `0.7641 ± 0.0139` | `+0.3504` |
+| **AP@0.5 (patches)** | `0.7974 ± 0.0143` | `0.9312 ± 0.0031` | `+0.1338` |
+| **AP@0.5 (pitted_surface)** | `0.4349 ± 0.0114` | `0.8768 ± 0.0164` | `+0.4419` |
+| **AP@0.5 (rolled-in_scale)** | `0.2964 ± 0.0137` | `0.6108 ± 0.0159` | `+0.3144` |
+| **AP@0.5 (scratches)** | `0.7520 ± 0.0414` | `0.9855 ± 0.0050` | `+0.2336` |
+| **Latency (ms/image, T4)** | `32.14 ± 0.34` | `33.18 ± 0.47` | `+1.04` |
+| **Throughput (FPS, T4)** | `31.12 ± 0.34` | `30.15 ± 0.43` | `-0.98` |
 
 ### Key Findings
-* **Substantial Transfer Learning Gain:** COCO pre-training (**E1**) outperforms random initialization (**B0**) by **+0.2852** in `mAP@0.5` (`0.4890 → 0.7742`) and more than doubles strict localization accuracy in `mAP@0.5:0.95` (`0.2003 → 0.4112`, **+0.2108**), with low variance across all three seeds.
-* **Per-Class Improvements:** Every defect class benefits significantly from transfer learning, led by **`pitted_surface`** (**+0.4161**), **`inclusion`** (**+0.3749**), and **`crazing`** (**+0.3366**), while **`scratches`** (`0.9724`) and **`patches`** (`0.9289`) reach >92% AP@0.5.
-* **No Inference Overhead:** Because both models share an identical matched architecture, inference efficiency remains practically unchanged (~16.6 ms/image, ~60 FPS).
+* **Substantial Transfer Learning Gain:** E1 outperforms B0 by **+0.2994** in `mAP@0.5` (`0.4840 → 0.7834`) and by **+0.2241** in `mAP@0.5:0.95` (`0.1946 → 0.4187`), with low variance across the three seeds.
+* **Per-Class Improvements:** Every class improves, led by **`pitted_surface`** (**+0.4419**), **`inclusion`** (**+0.3504**), and **`crazing`** (**+0.3225**). Crazing and rolled-in_scale remain the hardest E1 classes.
+* **No Inference Overhead:** Both models share the same architecture, so GPU latency is practically unchanged (~33 ms/image on a T4).
+
+---
+
+## Deployment: INT8 ONNX Web Application
+
+The seed-42 E1 checkpoint is exported with `scripts/export_onnx.py` (ONNX opset 16, internal scale 400 px, 150 RPN proposals, dynamic INT8 quantization of Conv/MatMul/Gemm) to `e1_400_r150_int8.onnx` (≈40 MB, [release v1.0-model](https://github.com/EgeAksoy1/neu-det-faster-rcnn/releases/tag/v1.0-model)). The `web/` Flask app serves it with ONNX Runtime on CPU (Waitress, single process, Render free tier 512 MB; ≈174 MB stable / ≈304 MB peak RAM).
+
+Held-out test evaluation of the deployed configuration (E1 seed 42, n = 270, `notebooks/int8_deployment_eval.ipynb`):
+
+| Configuration | mAP@0.5 | mAP@0.5:0.95 |
+| :--- | :---: | :---: |
+| FP32 PyTorch, 1000 proposals | `0.7819` | `0.4157` |
+| FP32 PyTorch, 150 proposals | `0.7745` | `0.4126` |
+| **INT8 ONNX, 150 proposals (deployed)** | **`0.7577`** | **`0.4015`** |
+
+Single-thread CPU latency (AMD Ryzen 7 7840HS, batch 1, 150 proposals, 50 test images): FP32 PyTorch 682.7 ms vs INT8 ONNX 459.8 ms (median).
 
 ---
 
@@ -193,4 +219,7 @@ Running the full pipeline saves the following outputs:
 * [x] Modularize notebook code into clean `src/` modules
 * [x] Implement leakage-free duplicate auditing (MD5 + MAE) and multi-seed Protocol-v2
 * [x] Add multi-seed validation/test reporting and synchronized latency benchmarking
-* [ ] Build a Flask web interface for single-image defect inference and bounding-box visualization
+* [x] Build a Flask web interface for single-image defect inference and bounding-box visualization
+* [x] Export E1 to INT8 ONNX and deploy on a CPU-only 512 MB instance
+* [x] Evaluate the deployed INT8 model on the held-out test split
+* [ ] Repeat the INT8 evaluation for all three seeds

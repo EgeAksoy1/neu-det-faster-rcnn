@@ -8,3 +8,7 @@ matplotlib
 Pillow
 scikit-learn
 tensorboard
+albumentations
+scipy
+onnx
+onnxruntime
