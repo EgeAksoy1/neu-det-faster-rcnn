@@ -34,7 +34,7 @@ else:
     RESULTS_DIR = os.path.join(PROJECT_ROOT, "results")
 
 # İsteğe bağlı: Lokal ortamda Drive'dan doğrudan indirmek için herkese açık dosya ID'si
-DRIVE_ZIP_FILE_ID = "1IRTlWO7OS3o8_JDRb2xqkktglNvlMdv3"  # Örn: "1AbCdEfGhIjKlMnOpQrStUvWxYz"
+DRIVE_ZIP_FILE_ID = "13kGO99hQTQLA7b0ol9mvG7hlWidlRbTt"  # Örn: "1AbCdEfGhIjKlMnOpQrStUvWxYz"
 
 # ==============================================================================
 # TEKRARLANABİLİRLİK VE VERİ BÖLÜNME AYARLARI
@@ -116,4 +116,4 @@ def ensure_artifact_dirs(verbose: bool = True) -> None:
 MODEL_GROUPS = {
     "B0 (Random Init)": "b0_baseline",
     "E1 (COCO Pre-trained)": "e1_coco_pretrained",
-}
+}
