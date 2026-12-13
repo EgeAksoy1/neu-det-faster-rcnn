@@ -65,9 +65,14 @@ Download the NEU-DET dataset (images and Pascal VOC XML annotations) and extract
 ```text
 data/
 └── NEU-DET/
-    ├── IMAGES/       # or train/validation image folders matching dataset.py
-    └── ANNOTATIONS/  # Pascal VOC .xml files
+    ├── train/
+    │   ├── annotations/          # Pascal VOC .xml files
+    │   └── images/<class>/       # .jpg images, one folder per class
+    └── validation/
+        ├── annotations/
+        └── images/<class>/
 ```
+This is the layout of the Kaggle NEU-DET mirror. `demo.ipynb` merges both folders and builds its own 70/15/15 split from `results/split_manifest.csv`.
 
 ### Google Colab Setup
 Upload the dataset archive to Google Drive. When `demo.ipynb` runs in Colab, `src/config.py` automatically mounts Google Drive and maps artifacts to:
@@ -96,7 +101,7 @@ Upload the dataset archive to Google Drive. When `demo.ipynb` runs in Colab, `sr
 
 ### 1. Clone the Repository
 ```bash
-git clone [https://github.com/EgeAksoy1/neu-det-faster-rcnn.git](https://github.com/EgeAksoy1/neu-det-faster-rcnn.git)
+git clone https://github.com/EgeAksoy1/neu-det-faster-rcnn.git
 cd neu-det-faster-rcnn
 ```
 
@@ -223,3 +228,32 @@ Single-thread CPU latency (AMD Ryzen 7 7840HS, batch 1, 150 proposals, 50 test i
 * [x] Export E1 to INT8 ONNX and deploy on a CPU-only 512 MB instance
 * [x] Evaluate the deployed INT8 model on the held-out test split
 * [ ] Repeat the INT8 evaluation for all three seeds
+
+---
+
+## Submission Notes (HW4 Checkpoint 3)
+
+| Item | Details |
+| :--- | :--- |
+| **Data source and version** | NEU surface defect database (Song & Yan, 2013), Kaggle NEU-DET mirror, accessed 29 Nov 2026; 1,800 images, 4,189 boxes; license listed as Unknown, so images are not stored in Git. Shared copy used by `demo.ipynb`: https://drive.google.com/file/d/13kGO99hQTQLA7b0ol9mvG7hlWidlRbTt/view |
+| **Class mapping** | 0 background, 1 crazing, 2 inclusion, 3 patches, 4 pitted_surface, 5 rolled-in_scale, 6 scratches (`src/config.py`) |
+| **Split** | `results/split_manifest.csv`: 1,260 train / 269 validation / 270 test, stratified, seed 42, duplicate `patches_105` removed |
+| **Configs and seeds** | All hyperparameters in `src/config.py` (SGD lr 0.005, momentum 0.9, wd 5e-4, batch 4, 15 epochs, milestones 10/13, 400–600 px); training seeds 42, 123, 2026 |
+| **Run IDs** | `b0_baseline_seed{42,123,2026}` and `e1_coco_pretrained_seed{42,123,2026}` (checkpoint and JSON history names); TensorBoard runs are `B0_RandomInit_seed{N}` and `E1_COCO_Pretrained_seed{N}` |
+| **Hardware and runtime** | Google Colab, Tesla T4 (14.6 GB), CUDA 13.0, Python 3.13, PyTorch 2.14.1, torchvision 0.29.1 |
+| **Training time** | All six runs took about 2.5–3 hours in total on the T4 (team wall-clock estimate). Training resumes from `*_last.pth` after a disconnect. |
+| **Checkpoints** | Public Drive folder: https://drive.google.com/drive/folders/1tZSRMZHnMwQKrsAL_jNlwUKj0ytHxcaX (`*_best.pth` 158 MB, `*_last.pth` resume files). Put them in `checkpoints/` (local) or `MyDrive/NEU_DET_Checkpoints_protocol_v2` (Colab). |
+| **Selected model** | `e1_coco_pretrained_seed42_best.pth` (E1, seed 42, best validation mAP@[0.5:0.95]); INT8 ONNX version: `e1_400_r150_int8.onnx` (GitHub release v1.0-model) |
+| **TensorBoard logs** | Public Drive folder: https://drive.google.com/drive/folders/1lH0T9yvxAWFj1nNpzxWvST-ZfdcfPp0J (one subfolder per run). New runs write to `logs/` (local) or `MyDrive/NEU_DET_Logs_protocol_v2` (Colab); open with `%tensorboard --logdir "{LOG_DIR}"` |
+| **Expected outputs** | Test mAP@0.5 0.4840 ± 0.0151 (B0) and 0.7834 ± 0.0074 (E1), see the table above; GPU latency varies by Colab session (32–38 ms/image) while mAP values are identical |
+
+### Evaluate and infer without retraining
+1. Run `demo.ipynb` Sections 1–4 (setup, data download, split, loaders).
+2. Run Section 4b: it downloads the six `*_best.pth` checkpoints, their histories and the saved result files from the public Drive folder (about 1 GB). Skip Section 5, which would retrain all six models.
+3. Section 6: validation curves and table; Section 8: held-out test evaluation; Section 10: the selected E1 checkpoint is loaded and run on held-out test images, with ground truth and a box-level table for `inclusion_75`.
+
+### Restrictions
+* A GPU runtime (T4) is needed for training; evaluation and Section 10 also run on CPU, but slowly.
+* The dataset license is not stated by the mirror; the shared zip is for course evaluation only.
+* The web application asks for a free account (Create one on the login page). It runs on Render's free tier and may need about one minute to wake up.
+
